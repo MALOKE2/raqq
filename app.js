@@ -25,6 +25,8 @@ const S = {
   contactCustom: store.get('contacts_custom', null),
   bookCustom: store.get('books_custom', []),
   bookingPhone: store.get('booking_phone', APP.whatsappNumber),
+  visitorCount: store.get('visitor_count', 0),
+  localVisits: store.get('local_visits', 0),
 };
 
 let ADHKAR = { totalPages: 96, topics: [] };
@@ -86,6 +88,37 @@ function flowArabicText(raw, preserveNumberedLists = false) {
 
 function loading() { return '<div class="loading">جارٍ تحميل المحتوى…</div>'; }
 
+/* =========================== عدّاد الزائرين =========================== */
+const VISITOR_API = 'https://countapi.mileshilliard.com/api/v1';
+
+async function fetchVisitorCount(increment = false) {
+  const url = `${VISITOR_API}/${increment ? 'hit' : 'get'}/${APP.visitorKey}`;
+  const r = await fetch(url, { cache: 'no-store' });
+  const d = await r.json();
+  if (d && d.value != null) {
+    S.visitorCount = parseInt(d.value, 10) || 0;
+    store.set('visitor_count', S.visitorCount);
+  }
+  return S.visitorCount;
+}
+
+async function trackVisit() {
+  S.localVisits += 1;
+  store.set('local_visits', S.localVisits);
+  let counted = false;
+  try { counted = sessionStorage.getItem(KEY + 'visit_session') === '1'; } catch (e) {}
+  try {
+    await fetchVisitorCount(!counted);
+    if (!counted) sessionStorage.setItem(KEY + 'visit_session', '1');
+  } catch (e) { /* يعمل الموقع بالقيمة المحفوظة عند انقطاع الإنترنت */ }
+  updateVisitorLabels();
+}
+
+function updateVisitorLabels() {
+  $$('[data-visitor-count]').forEach((e) => (e.textContent = String(S.visitorCount)));
+  $$('[data-local-visits]').forEach((e) => (e.textContent = String(S.localVisits)));
+}
+
 /* =========================== التوجيه =========================== */
 function parseRoute() {
   let h = location.hash.replace(/^#\/?/, '');
@@ -126,6 +159,7 @@ function render() {
   }
   $('#consent').classList.add('hidden');
   $('#app').classList.remove('hidden');
+  queueMicrotask(updateVisitorLabels);
 
   const isNightScreen = ['about', 'written'].includes(name) || name === 'simple';
   document.body.classList.toggle('night', isNightScreen && S.night);
@@ -481,6 +515,7 @@ const DEV_TOOLS = [
   ['backup', 'نسخ احتياطي للقاعدة', 'backup', 'تنزيل نسخة JSON', null],
   ['restore', 'استعادة نسخة احتياطية', 'restore', 'رفع ملف JSON', null],
   ['reset', 'إعادة تعيين البيانات', 'delete_forever', 'حذف الكتب المضافة', null],
+  ['visitors', 'عدد الزائرين', 'groups', 'عدّاد الزيارات العام والمحلي', null],
   ['info', 'معلومات الجهاز', 'info', 'المتصفح وعدد العناصر', null],
 ];
 
@@ -490,10 +525,12 @@ function renderDevDashboard() {
   $('#logout').onclick = () => { S.dev = false; store.del('is_dev_logged_in'); go('home'); toast('تم تسجيل الخروج'); };
   $('#page').innerHTML = `<div class="card"><h2 class="section-title">أدوات المطور</h2>
     <p class="muted" style="font-size:13px;margin-top:-6px">إدارة التطبيق والبيانات وكلمة المرور</p>
-    ${S.dev ? `<span class="dev-badge">${ms('verified')} نشيط</span>` : ''}</div>
+    ${S.dev ? `<span class="dev-badge">${ms('verified')} نشيط</span>` : ''}
+    <span class="dev-badge" style="margin-right:6px">${ms('groups')} الزائرون: <b data-visitor-count>${S.visitorCount}</b></span></div>
     <div class="tool-grid">${DEV_TOOLS.map(([id, t, icon, ds]) => `<button class="tool-card" data-id="${id}">
       <span class="ico">${ms(icon)}</span><span class="tt">${esc(t)}</span><span class="ds">${esc(ds)}</span></button>`).join('')}</div>
     <div class="card" style="margin-top:14px;font-size:13px;line-height:1.9">
+      <div>عدد الزائرين (عام): <b data-visitor-count>${S.visitorCount}</b> — زيارات هذا الجهاز: <b data-local-visits>${S.localVisits}</b></div>
       <div>كلمة المرور الحالية: <b dir="ltr">${esc(S.devPass)}</b></div>
       <div class="muted">جميع العمليات تتم محلياً على الجهاز. لا تُشارك كلمة المرور مع المستخدمين.</div></div>`;
   $$('.tool-card').forEach((b) => (b.onclick = () => devTool(b.dataset.id)));
@@ -556,13 +593,34 @@ function devTool(id) {
         toast('تم حذف البيانات المضافة'); render();
       });
       break;
+    case 'visitors': {
+      openModal('إحصاء الزائرين', `<div class="card" style="box-shadow:none;background:#F7F5F0">
+        <div style="font-size:15px;line-height:2.2">
+          <div>👥 عدد الزائرين (عام): <b data-visitor-count style="font-size:20px;color:var(--primary)">${S.visitorCount}</b></div>
+          <div>📱 زيارات هذا الجهاز: <b data-local-visits style="font-size:18px;color:var(--primary)">${S.localVisits}</b></div>
+          <div class="muted" style="font-size:12px">يُحفظ العدد محلياً، ويُحدَّث من خدمة عدّاد مجانية عند فتح الموقع.</div>
+        </div></div>
+        <button class="btn ghost block" id="refresh-visitors">${ms('refresh')} تحديث العدّاد</button>`,
+        () => {}, 'إغلاق');
+      $('#refresh-visitors').onclick = async () => {
+        toast('جارٍ تحديث العدّاد…');
+        try {
+          await fetchVisitorCount(false);
+          updateVisitorLabels();
+          toast('تم تحديث عدد الزائرين: ' + S.visitorCount);
+        } catch (e) { toast('تعذّر الاتصال بالعدّاد، القيمة المحفوظة معروضة.', true); }
+      };
+      break;
+    }
     case 'info': {
       const nav = navigator.userAgent;
       const os = /Windows/.test(nav) ? 'Windows' : /Android/.test(nav) ? 'Android' : /iPhone|iPad/.test(nav) ? 'iOS' : /Mac/.test(nav) ? 'macOS' : 'Linux/أخرى';
       openModal('معلومات الجهاز', `<div style="font-size:14px;line-height:2.2">
         <div>النظام: <b>${esc(os)}</b></div><div>المتصفح: <b>${esc(nav.slice(0, 90))}</b></div>
         <div>اللغة: <b>${esc(navigator.language)}</b></div><div>عدد الكتب المضافة: <b>${S.bookCustom.length}</b></div>
-        <div>عدد الاختصارات: <b>${S.audioCustom.length}</b></div><div>كلمة المرور النشطة: <b dir="ltr">${esc(S.devPass)}</b></div></div>`, () => {}, 'إغلاق');
+        <div>عدد الاختصارات: <b>${S.audioCustom.length}</b></div>
+        <div>عدد الزائرين (عام): <b data-visitor-count>${S.visitorCount}</b></div>
+        <div>كلمة المرور النشطة: <b dir="ltr">${esc(S.devPass)}</b></div></div>`, () => {}, 'إغلاق');
       break;
     }
   }
@@ -653,6 +711,7 @@ $('#consent-exit').onclick = () => toast('يمكنك إغلاق هذه الصف�
 window.addEventListener('hashchange', render);
 
 async function init() {
+  trackVisit();
   try { ADHKAR = await (await fetch('data/adhkar.json')).json(); } catch (e) { /* سيبقى فارغاً */ }
   setTimeout(() => {
     $('#splash').classList.add('hidden');

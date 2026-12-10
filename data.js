@@ -11,6 +11,7 @@ const APP = {
   privacyArUrl: 'https://raw.githubusercontent.com/MALOKE2/raqq/main/privacy/PRIVACY_POLICY_AR.md',
   privacyEnUrl: 'https://raw.githubusercontent.com/MALOKE2/raqq/main/privacy/PRIVACY_POLICY_EN.md',
   whatsappNumber: '7904532882',
+  visitorKey: 'raqq_aliraqi_visitors_2026',
 };
 
 const MENU = [
