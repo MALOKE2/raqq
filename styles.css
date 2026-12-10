@@ -208,8 +208,6 @@ a{color:inherit;text-decoration:none}
 
 /* =================== تصميم متجاوب: آيباد =================== */
 @media(min-width:600px){
-  .app{max-width:900px}
-  .bottomnav{max-width:900px}
   .page{padding:20px var(--pad) 100px}
   .menu-grid{grid-template-columns:repeat(auto-fit,minmax(clamp(150px,22vw,260px),1fr));gap:clamp(12px,1.6vw,22px)}
   .menu-card{min-height:clamp(140px,17vw,180px);padding:clamp(14px,1.6vw,22px)}
