@@ -131,6 +131,13 @@ function render() {
   document.body.classList.toggle('night', isNightScreen && S.night);
 
   $$('#bottomnav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === (NAV_OF[name] || name)));
+  $$('#sidebar a').forEach((a) => {
+    const id = a.dataset.side;
+    const active = id === name || (name === 'simple' && id === params.key) || (name === 'devlogin' && id === 'dev');
+    a.classList.toggle('active', active);
+  });
+  const devLink = $('#sidebar [data-side="dev"]');
+  if (devLink) devLink.setAttribute('href', '#/' + (S.dev ? 'dev' : 'devlogin'));
 
   const page = $('#page');
   page.scrollTop = 0;
@@ -628,6 +635,17 @@ function editItem(type, idx) {
 }
 
 /* =========================== التشغيل =========================== */
+function buildSidebar() {
+  const hrefFor = (id) => SIMPLE_PAGES[id] ? 'simple?key=' + id : id === 'dev' ? 'devlogin' : id;
+  $('#sidebar').innerHTML = `<div class="side-brand"><img src="assets/icon/logo_1024.png" alt=""><span>${esc(APP.name)}</span></div>
+    <div class="side-sep">القائمة الرئيسية</div>` +
+    MENU.map((m) => `<a href="#/${hrefFor(m.id)}" data-side="${m.id}">${ms(m.icon)}<span>${esc(m.title)}</span></a>`).join('') +
+    `<div class="side-sep">روابط إضافية</div>
+     <a href="#/index" data-side="index">${ms('list')}<span>فهرس الأذكار</span></a>
+     <a href="#/privacy" data-side="privacy">${ms('privacy_tip')}<span>سياسة الخصوصية</span></a>`;
+}
+buildSidebar();
+
 $('#btn-back').onclick = () => { if (location.hash && location.hash !== '#/home') history.back(); else go('home'); };
 $('#consent-accept').onclick = () => { S.consent = true; store.set('privacy_accepted_v1', true); $('#consent').classList.add('hidden'); render(); };
 $('#consent-read').onclick = () => { window.open(APP.privacyArUrl, '_blank', 'noopener'); window.open(APP.privacyEnUrl, '_blank', 'noopener'); };
